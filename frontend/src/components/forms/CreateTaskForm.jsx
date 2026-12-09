@@ -58,19 +58,29 @@ const CreateTaskForm = ({ projects = [], users = [], onSuccess, onCancel, initia
         ? fullUser.customRoles
         : (user?.customRoles || []);
 
-    let canAssignOthers = fullUser?.role !== 'MEMBER' || !!user?.permissions?.['tasks.assign'] || !!user?.permissions?.['canAssignTasks'];
-    if (!canAssignOthers && effectiveCustomRoles.length > 0) {
-        canAssignOthers = effectiveCustomRoles.some(role => {
-            try {
-                const perms = typeof role.permissions === 'string' 
-                    ? JSON.parse(role.permissions) 
-                    : role.permissions;
-                return !!perms?.assignTasks || !!perms?.canAssignTasks;
-            } catch (e) {
-                return false;
-            }
-        });
-    }
+    const hasProfileAssignTasks = !!user?.permissions?.['canAssignTasks'] || effectiveCustomRoles.some(role => {
+        try {
+            const perms = typeof role.permissions === 'string' 
+                ? JSON.parse(role.permissions) 
+                : role.permissions;
+            return !!perms?.assignTasks || !!perms?.canAssignTasks;
+        } catch (e) {
+            return false;
+        }
+    });
+    const canAssignOthers = fullUser?.role !== 'MEMBER' || !!user?.permissions?.['tasks.assign'] || hasProfileAssignTasks;
+
+    useEffect(() => {
+        if (!hasProfileAssignTasks) return;
+        api.get('/users', { params: { orgMembersOnly: 'true' } })
+            .then(res => {
+                const orgUsers = Array.isArray(res.data) ? res.data : res.data?.data || [];
+                if (orgUsers.length > 0) {
+                    setLocalUsers(orgUsers.filter(u => u.role !== 'CLIENT'));
+                }
+            })
+            .catch(err => console.error('Failed to fetch org users for task assignment:', err));
+    }, [hasProfileAssignTasks]);
 
     const generalProject = projects.find(p => p.name === 'General' || p.name === 'General Tasks');
     const defaultGeneralId = generalProject?.id || '';
@@ -470,6 +480,9 @@ const CreateTaskForm = ({ projects = [], users = [], onSuccess, onCancel, initia
                                     .filter(u => {
                                         // If member cannot assign to others, restrict to themselves
                                         if (!canAssignOthers) return u.id === user.id;
+
+                                        // If profile grants Assign Tasks, allow assigning to any organization user
+                                        if (hasProfileAssignTasks) return true;
                                         
                                         // Admins/Managers (or Members with assign permissions) can assign to project members
                                         const selectedProjectObj = projects.find(p => p.id === formData.projectId);
@@ -504,7 +517,7 @@ const CreateTaskForm = ({ projects = [], users = [], onSuccess, onCancel, initia
                             placeholder="Select assignee..."
                             searchPlaceholder="Search team members..."
                             className="!pl-10 mobile-reduce-input"
-                            onAddClick={canAssignOthers ? handleAddUserClick : undefined}
+                            onAddClick={user?.role === 'ADMIN' ? handleAddUserClick : undefined}
                             addLabel="Add New Member"
                             renderOption={(option) => (
                                 <div className="flex items-center gap-3 py-1">

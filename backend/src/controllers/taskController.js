@@ -23,7 +23,7 @@ export const getAllTasks = async (req, res) => {
       });
     }
 
-    const { projectId, status, excludeStatus, priority, type, assignedTo, search, page, limit: rawLimit, sortBy, sortOrder = 'asc', dueDateFrom, dueDateTo, pointsMin, pointsMax, progressMin, progressMax } = req.query;
+    const { projectId, status, excludeStatus, priority, type, assignedTo, assignedByMe, search, page, limit: rawLimit, sortBy, sortOrder = 'asc', dueDateFrom, dueDateTo, pointsMin, pointsMax, progressMin, progressMax } = req.query;
 
   const where = {
     project: {
@@ -42,6 +42,17 @@ export const getAllTasks = async (req, res) => {
   if (type) where.type = { in: type.split(',').map(t => t.trim()).filter(Boolean) };
   if (assignedTo) {
     where.assignees = { some: { userId: { in: assignedTo.split(',').map(id => id.trim()).filter(Boolean) } } };
+  }
+  if (assignedByMe === 'true') {
+    where.AND = [
+      ...(where.AND || []),
+      {
+        OR: [
+          { assignees: { some: { assignedById: req.user.id } } },
+          { tags: { has: `CREATOR:${req.user.id}` } },
+        ],
+      },
+    ];
   }
 
   if (dueDateFrom || dueDateTo) {
@@ -90,7 +101,13 @@ export const getAllTasks = async (req, res) => {
           { 
             AND: [
               { project: { name: { in: ['General', 'General Tasks'] } } },
-              { tags: { has: `APPROVER:${req.user.id}` } }
+              {
+                OR: [
+                  { tags: { has: `APPROVER:${req.user.id}` } },
+                  { tags: { has: `CREATOR:${req.user.id}` } },
+                  { assignees: { some: { assignedById: req.user.id } } }
+                ]
+              }
             ]
           }
         ],

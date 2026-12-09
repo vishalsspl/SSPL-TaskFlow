@@ -126,9 +126,57 @@ const Layout = () => {
     return <Navigate to="/superadmin" replace />;
   }
 
-  // ── NEW: enforce 14-day free trial limit ────────────────────────────────
-  if (user?.organization?.isExpired && location.pathname !== '/billing') {
+  // ── Enforce plan / trial expiration ───────────────────────────────────────
+  const isOrgExpired = (() => {
+    const org = user?.organization;
+    if (!org) return false;
+    if (org.isExpired || org.status === 'EXPIRED' || org.status === 'SUSPENDED') return true;
+    const now = new Date();
+    if ((org.plan === 'FREE' || org.status === 'TRIAL') && org.trialEndsAt && new Date(org.trialEndsAt) < now) return true;
+    if (org.currentPeriodEnd && new Date(org.currentPeriodEnd) < now) return true;
+    return false;
+  })();
+
+  if (isOrgExpired && user?.role === 'ADMIN' && location.pathname !== '/billing') {
     return <Navigate to="/billing" replace />;
+  }
+
+  if (isOrgExpired && user?.role !== 'ADMIN') {
+    const org = user?.organization;
+    const expiryDate = org?.currentPeriodEnd || org?.trialEndsAt;
+    return (
+      <div className="min-h-screen w-full bg-background flex items-center justify-center p-4">
+        <div className="max-w-lg w-full rounded-2xl border border-red-500/30 bg-card p-8 shadow-xl text-center space-y-5">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-500">
+            <AlertTriangle className="w-7 h-7" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-bold text-foreground tracking-tight">Plan Expired</h1>
+            <p className="text-sm text-muted-foreground">
+              The subscription for <strong className="text-foreground">{org?.name || 'your organization'}</strong>
+              {org?.plan ? <> (<strong>{org.plan}</strong> plan)</> : null} has expired
+              {expiryDate ? <> on <strong className="text-foreground">{format(new Date(expiryDate), 'dd MMM yyyy')}</strong></> : null}.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Access to the dashboard, projects, tasks, and all other workspace modules is currently restricted. Please contact your organization administrator to renew or upgrade the plan.
+            </p>
+          </div>
+          <div className="pt-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                logout(api);
+                navigate('/login');
+              }}
+              className="gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              Log Out
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const handleLogout = async () => {
@@ -154,8 +202,9 @@ const Layout = () => {
     {
       name: 'Documents',
       href: '/documents',
-      icon: FileText, X,
+      icon: FileText,
       allowedRoles: ['ADMIN', 'MANAGER', 'MEMBER'],
+      permKey: 'documents.view',
     },
     {
       name: 'Tickets',
@@ -269,11 +318,17 @@ const Layout = () => {
       <nav className={`flex-1 px-4 ${!isMobile ? 'pt-2' : 'pt-4'} space-y-1 overflow-y-auto no-scrollbar`}>
         {navigation
           .filter(item => {
+            if (isOrgExpired && item.href !== '/billing') return false;
+
             // Admin only features (Internal Admin config)
             if (item.adminOnly && user?.role !== 'ADMIN') return false;
 
-            // Role based filtering
-            if (item.allowedRoles && !item.allowedRoles.includes(user?.role)) return false;
+            // Role based filtering (allow override when a profile explicitly grants the tab permission)
+            if (item.allowedRoles && !item.allowedRoles.includes(user?.role)) {
+              const keys = item.permKey ? item.permKey.split(',') : [];
+              const hasExplicitTabGrant = keys.some(key => user?.permissions?.[key] === true);
+              if (!hasExplicitTabGrant) return false;
+            }
 
             // Feature based filtering (Enforced by Plan)
             if (item.featureKey) {

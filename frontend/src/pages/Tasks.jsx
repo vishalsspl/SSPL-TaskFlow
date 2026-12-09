@@ -154,6 +154,9 @@ const Tasks = () => {
   const [pointsMin, setPointsMin] = useState('');
   const [pointsMax, setPointsMax] = useState('');
   const [progressFilter, setProgressFilter] = useState('');
+  const [showAssignedByMe, setShowAssignedByMe] = useState(false);
+
+  const canAssignOthers = user?.role !== 'MEMBER' || !!user?.permissions?.['tasks.assign'] || !!user?.permissions?.['canAssignTasks'];
 
   const canCreateTaskGlobal = user?.role === 'ADMIN' || (user?.role !== 'MEMBER' && user?.permissions?.['tasks.create']) || (user?.role === 'MEMBER' && projects.some(p => p.allowMemberTaskCreation));
   const canImport = user?.role === 'ADMIN' || user?.permissions?.['reports.import'];
@@ -180,7 +183,7 @@ const Tasks = () => {
     fetchTasks();
     fetchProjects();
     fetchUsers();
-  }, [filter, projectFilter, priorityFilter, typeFilter, page, pageSize, debouncedSearch, sortBy, sortOrder, selectedProjectIds, selectedAssigneeIds, selectedStatuses, selectedTypes, selectedPriorities, dueDateFrom, dueDateTo, pointsMin, pointsMax, progressFilter, hideCompleted]);
+  }, [filter, projectFilter, priorityFilter, typeFilter, page, pageSize, debouncedSearch, sortBy, sortOrder, selectedProjectIds, selectedAssigneeIds, selectedStatuses, selectedTypes, selectedPriorities, dueDateFrom, dueDateTo, pointsMin, pointsMax, progressFilter, hideCompleted, showAssignedByMe]);
 
   const fetchTasks = async () => {
     try {
@@ -198,8 +201,12 @@ const Tasks = () => {
       if (selectedTypes.length > 0) params.type = selectedTypes.join(',');
       else if (typeFilter) params.type = typeFilter;
 
+      if (showAssignedByMe) {
+        params.assignedByMe = 'true';
+      }
+
       if (selectedAssigneeIds.length > 0) params.assignedTo = selectedAssigneeIds.join(',');
-      else if (user?.role === 'MEMBER') params.assignedTo = user.id;
+      else if (user?.role === 'MEMBER' && !showAssignedByMe) params.assignedTo = user.id;
 
       if (debouncedSearch) params.search = debouncedSearch;
 
@@ -486,14 +493,14 @@ const Tasks = () => {
                 )}
               </div>
 
-              <div className="flex flex-col md:flex-row items-center gap-3 w-full xl:w-auto flex-1 justify-end">
-                <div className={`flex-col md:flex-row xl:flex-nowrap flex-wrap items-center gap-2 xl:gap-1 w-full md:w-auto ${showFiltersMobile ? 'flex' : 'hidden md:flex'}`}>
+              <div className="flex flex-col md:flex-row items-center gap-2 w-full xl:w-auto flex-1 justify-end">
+                <div className={`flex-col md:flex-row flex-wrap items-center gap-2 w-full md:w-auto ${showFiltersMobile ? 'flex' : 'hidden md:flex'}`}>
                   <SearchableSelect
                     options={projectOptions}
                     value={projectFilter}
                     onChange={handleProjectFilterChange}
                     placeholder="Project"
-                    className="w-full md:w-32 xl:w-[130px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
+                    className="w-full md:w-32 xl:w-[118px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
                     style={{ borderColor: 'var(--input-border)' }}
                   />
                   <SearchableSelect
@@ -501,7 +508,7 @@ const Tasks = () => {
                     value={managerFilter}
                     onChange={handleManagerFilterChange}
                     placeholder="Manager"
-                    className="w-full md:w-32 xl:w-[130px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
+                    className="w-full md:w-32 xl:w-[118px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
                     style={{ borderColor: 'var(--input-border)' }}
                   />
                   <SearchableSelect
@@ -509,7 +516,7 @@ const Tasks = () => {
                     value={priorityFilter}
                     onChange={setPriorityFilter}
                     placeholder="Priority"
-                    className="w-full md:w-28 xl:w-[130px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
+                    className="w-full md:w-28 xl:w-[118px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
                     style={{ borderColor: 'var(--input-border)' }}
                   />
                   <SearchableSelect
@@ -517,7 +524,7 @@ const Tasks = () => {
                     value={typeFilter}
                     onChange={setTypeFilter}
                     placeholder="Type"
-                    className="w-full md:w-28 xl:w-[130px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
+                    className="w-full md:w-28 xl:w-[112px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
                     style={{ borderColor: 'var(--input-border)' }}
                   />
                   <SearchableSelect
@@ -531,13 +538,39 @@ const Tasks = () => {
                       { label: 'Completed', value: 'COMPLETED' }
                     ]}
                     placeholder="Status"
-                    className="w-full md:w-28 xl:w-[130px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
+                    className="w-full md:w-28 xl:w-[112px] xl:flex-none px-2 h-10 rounded-xl bg-background/50 border hover:bg-background transition-all"
                     style={{ borderColor: 'var(--input-border)' }}
                   />
-                  <div className="flex items-center gap-2 mr-2">
+                  <label
+                    htmlFor="hide-completed"
+                    className={`flex items-center justify-between md:justify-start gap-2 h-10 px-3 rounded-xl border transition-all cursor-pointer shrink-0 w-full md:w-auto ${
+                      hideCompleted ? 'bg-primary/10 border-primary/40 text-primary' : 'bg-background/50 hover:bg-background text-foreground/80'
+                    }`}
+                    style={!hideCompleted ? { borderColor: 'var(--input-border)' } : undefined}
+                  >
                     <Switch id="hide-completed" checked={hideCompleted} onCheckedChange={setHideCompleted} />
-                    <Label htmlFor="hide-completed" className="text-sm font-semibold text-foreground/80 cursor-pointer">Hide Completed</Label>
-                  </div>
+                    <span className="text-xs font-semibold whitespace-nowrap">Hide Completed</span>
+                  </label>
+                  {canAssignOthers && (
+                    <label
+                      htmlFor="assigned-by-me"
+                      title="Show tasks you created or assigned to other users"
+                      className={`flex items-center justify-between md:justify-start gap-2 h-10 px-3 rounded-xl border transition-all cursor-pointer shrink-0 w-full md:w-auto ${
+                        showAssignedByMe ? 'bg-primary/10 border-primary/40 text-primary' : 'bg-background/50 hover:bg-background text-foreground/80'
+                      }`}
+                      style={!showAssignedByMe ? { borderColor: 'var(--input-border)' } : undefined}
+                    >
+                      <Switch
+                        id="assigned-by-me"
+                        checked={showAssignedByMe}
+                        onCheckedChange={(val) => {
+                          setShowAssignedByMe(val);
+                          setPage(1);
+                        }}
+                      />
+                      <span className="text-xs font-semibold whitespace-nowrap">Assigned by Me</span>
+                    </label>
+                  )}
                   
                   {/* Filters */}
                   <Sheet>

@@ -118,7 +118,7 @@ function PermissionGuard({ permKey, children }) {
     const keys = permKey.split(',');
     const hasAnyAccess = keys.some(key => user.permissions[key] !== false);
     if (!hasAnyAccess) {
-      return <RestrictedAccess feature={keys[0]} />;
+      return <RestrictedAccess feature={keys[0]} reason="permission" />;
     }
   }
 
@@ -175,11 +175,12 @@ function App() {
   }, [token, syncUser]);
 
   // Handle global chat socket
-  // SUPERADMIN has no org so skip socket init for them
+  // SUPERADMIN has no org so skip socket init for them; skip when org plan is expired
   const { initSocket, rejoinRooms, socket, isConnected, disconnectSocket } = useChatStore();
+  const isOrgExpired = Boolean(user?.organization?.isExpired);
 
   useEffect(() => {
-    if (token && user?.id) {
+    if (token && user?.id && !isOrgExpired) {
       // For SuperAdmins, organizationId will be null, which is now handled in server.js
       initSocket(user.id, user.organizationId);
       
@@ -189,16 +190,16 @@ function App() {
           api.post('/users/update-fcm', { fcmToken }).catch(err => console.error('Failed to update FCM token', err));
         }
       });
-    } else if (!token && isConnected) {
+    } else if ((!token || isOrgExpired) && isConnected) {
       disconnectSocket();
     }
-  }, [token, user?.id, user?.organizationId, initSocket, disconnectSocket]);
+  }, [token, user?.id, user?.organizationId, isOrgExpired, isConnected, initSocket, disconnectSocket]);
 
   useEffect(() => {
-    if (socket && isConnected && token && user?.role !== 'SUPERADMIN') {
+    if (socket && isConnected && token && user?.role !== 'SUPERADMIN' && !isOrgExpired) {
       rejoinRooms(api);
     }
-  }, [socket, isConnected, token, user?.role, rejoinRooms]);
+  }, [socket, isConnected, token, user?.role, isOrgExpired, rejoinRooms]);
 
   if (!isInitialized) {
     return (
@@ -289,7 +290,11 @@ function App() {
               />
               <Route
                 path="documents"
-                element={user?.role !== 'CLIENT' ? <Documents /> : <Navigate to="/dashboard" replace />}
+                element={
+                  (user?.role !== 'CLIENT' || user?.permissions?.['documents.view'] === true)
+                    ? <PermissionGuard permKey="documents.view"><Documents /></PermissionGuard>
+                    : <Navigate to="/dashboard" replace />
+                }
               />
               <Route
                 path="team"
@@ -309,7 +314,7 @@ function App() {
                 element={
                   <FeatureGuard feature="chat">
                     <PermissionGuard permKey="chat.view">
-                      {user?.role !== 'CLIENT' ? <ChatPage /> : <Navigate to="/dashboard" />}
+                      {(user?.role !== 'CLIENT' || user?.permissions?.['chat.view'] === true) ? <ChatPage /> : <Navigate to="/dashboard" />}
                     </PermissionGuard>
                   </FeatureGuard>
                 }
@@ -362,7 +367,7 @@ function App() {
               <Route
                 path="integrations"
                 element={
-                  ['ADMIN', 'MANAGER', 'MEMBER'].includes(user?.role)
+                  (['ADMIN', 'MANAGER', 'MEMBER'].includes(user?.role) || user?.permissions?.['integrations.view'] === true)
                     ? <FeatureGuard feature="github"><PermissionGuard permKey="integrations.view"><Integrations /></PermissionGuard></FeatureGuard>
                     : <Navigate to="/dashboard" replace />
                 }
