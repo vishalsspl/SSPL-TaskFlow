@@ -586,6 +586,13 @@ export const updateUser = async (req, res) => {
       }
     }
 
+    if (req.io && req.user?.organizationId && (role !== existingUser.role || customRoleIds !== undefined || req.body.customRoleId !== undefined || addCustomRoleId || removeCustomRoleId)) {
+      req.io.to(`org-${req.user.organizationId}`).emit('org-permissions-updated', {
+        organizationId: req.user.organizationId,
+        userId: updatedUser.id,
+      });
+    }
+
     res.json(updatedUser);
   } catch (error) {
     console.error('Error updating user:', error);

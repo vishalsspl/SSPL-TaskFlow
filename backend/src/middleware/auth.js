@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import prisma from '../lib/prisma.js';
-import { getActiveFeatures } from '../controllers/authController.js';
+import { getActiveFeatures, computeIsOrgExpired } from '../controllers/authController.js';
 
 /**
  * Authentication middleware
@@ -34,6 +34,21 @@ export const authenticate = async (req, res, next) => {
     // Resolve active features for the organization
     const activeFeatures = await getActiveFeatures(user.organization);
     user.activeFeatures = activeFeatures;
+
+    if (user.role !== 'SUPERADMIN' && computeIsOrgExpired(user.organization)) {
+      const url = req.originalUrl || '';
+      const isAllowedWhenExpired =
+        url.startsWith('/api/auth/') ||
+        url.startsWith('/api/billing/') ||
+        url.startsWith('/api/organizations/public');
+
+      if (!isAllowedWhenExpired) {
+        return res.status(403).json({
+          error: 'Your organization plan has expired. Please renew your subscription to regain access.',
+          code: 'PLAN_EXPIRED'
+        });
+      }
+    }
 
     req.user = user;
     next();

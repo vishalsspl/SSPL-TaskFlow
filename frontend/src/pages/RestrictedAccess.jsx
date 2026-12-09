@@ -1,9 +1,12 @@
 import { useNavigate } from 'react-router-dom';
 import { ShieldOff, ArrowLeft, Crown, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAuthStore } from '@/store/authStore';
+import { getDashboardFallbackRoute } from '@/lib/routeAccess';
 
-const RestrictedAccess = ({ feature }) => {
+const RestrictedAccess = ({ feature, reason }) => {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
 
   const featureLabels = {
     projects: 'Project Management',
@@ -16,9 +19,21 @@ const RestrictedAccess = ({ feature }) => {
     tickets: 'Support Helpdesk',
     branding: 'Custom Branding',
     github: 'Github Integration',
+    'dashboard.view': 'Dashboard',
+    'projects.view': 'Projects',
+    'kanban.view': 'Kanban Board',
+    'tasks.view': 'Tasks',
+    'documents.view': 'Documents',
+    'tickets.view': 'Tickets',
+    'team.view': 'Team',
+    'chat.view': 'Chat',
+    'performance.viewown': 'Performance',
+    'timesheets.view': 'Timesheets',
+    'integrations.view': 'Integrations',
   };
 
   const featureLabel = featureLabels[feature?.toLowerCase()] || feature || 'This Feature';
+  const isPermissionRestricted = reason === 'permission';
 
   return (
     <div className="flex items-center justify-center min-h-[80vh] px-4">
@@ -37,42 +52,53 @@ const RestrictedAccess = ({ feature }) => {
         {/* Content */}
         <div className="space-y-3">
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
-            Feature Restricted
+            {isPermissionRestricted ? 'Access Restricted' : 'Feature Restricted'}
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground font-medium leading-relaxed max-w-md mx-auto">
-            <span className="font-bold text-foreground">{featureLabel}</span> is not included in your organization's current plan. Contact your administrator to upgrade and unlock this feature.
+            {isPermissionRestricted ? (
+              <>
+                You do not have permission to access <span className="font-bold text-foreground">{featureLabel}</span>. Please contact your organization administrator if you need access.
+              </>
+            ) : (
+              <>
+                <span className="font-bold text-foreground">{featureLabel}</span> is not included in your organization&apos;s current plan. Contact your administrator to upgrade and unlock this feature.
+              </>
+            )}
           </p>
         </div>
 
-        {/* Upgrade hint card */}
-        <div className="bg-gradient-to-r from-primary/5 via-primary/10 to-primary/5 border border-primary/20 rounded-2xl p-5 mx-auto max-w-sm">
-          <div className="flex items-center gap-3 justify-center">
-            <Crown className="w-5 h-5 text-primary" />
-            <p className="text-xs font-bold text-primary uppercase tracking-widest">
-              Upgrade to Unlock
+        {!isPermissionRestricted && (
+          <div className="bg-gradient-to-r from-primary/5 via-primary/10 to-primary/5 border border-primary/20 rounded-2xl p-5 mx-auto max-w-sm">
+            <div className="flex items-center gap-3 justify-center">
+              <Crown className="w-5 h-5 text-primary" />
+              <p className="text-xs font-bold text-primary uppercase tracking-widest">
+                Upgrade to Unlock
+              </p>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-2 font-medium">
+              Upgrading your plan gives access to premium features, higher limits, and priority support.
             </p>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-2 font-medium">
-            Upgrading your plan gives access to premium features, higher limits, and priority support.
-          </p>
-        </div>
+        )}
 
         {/* Actions */}
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
           <Button
-            onClick={() => navigate('/dashboard')}
+            onClick={() => navigate(getDashboardFallbackRoute(user))}
             className="h-12 px-8 rounded-2xl bg-primary text-white font-bold text-sm shadow-xl shadow-primary/20 hover:shadow-primary/40 transition-all active:scale-95"
           >
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back to Dashboard
           </Button>
-          <Button
-            variant="outline"
-            onClick={() => navigate('/settings')}
-            className="h-12 px-8 rounded-2xl font-bold text-sm border-border/40 hover:bg-muted transition-all"
-          >
-            View Plan Details
-          </Button>
+          {!isPermissionRestricted && (
+            <Button
+              variant="outline"
+              onClick={() => navigate('/settings')}
+              className="h-12 px-8 rounded-2xl font-bold text-sm border-border/40 hover:bg-muted transition-all"
+            >
+              View Plan Details
+            </Button>
+          )}
         </div>
       </div>
     </div>

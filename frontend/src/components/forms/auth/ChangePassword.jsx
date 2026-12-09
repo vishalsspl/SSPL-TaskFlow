@@ -10,7 +10,8 @@ import { useToast } from '@/hooks/use-toast';
 import { Lock, ShieldCheck, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 const ChangePassword = () => {
-    const { user, updateUser } = useAuthStore();
+    const { user, logout } = useAuthStore();
+    const [isFirstLogin] = useState(() => Boolean(user?.mustChangePassword));
     const [loading, setLoading] = useState(false);
     const [showCurrentPassword, setShowCurrentPassword] = useState(false);
     const [showNewPassword, setShowNewPassword] = useState(false);
@@ -36,7 +37,7 @@ const ChangePassword = () => {
             return;
         }
 
-        if (formData.newPassword === formData.currentPassword) {
+        if (!isFirstLogin && formData.newPassword === formData.currentPassword) {
             toast({ title: "Invalid Password", description: "New password cannot be the same as the current password", variant: "destructive" });
             return;
         }
@@ -44,17 +45,16 @@ const ChangePassword = () => {
         setLoading(true);
         try {
             await api.post('/auth/change-password', {
-                currentPassword: formData.currentPassword,
+                ...(isFirstLogin ? {} : { currentPassword: formData.currentPassword }),
                 newPassword: formData.newPassword,
             });
 
-            toast({ title: "Password Updated", description: "Your password has been changed successfully. Redirecting you to the dashboard..." });
-            updateUser({ ...user, mustChangePassword: false });
-            navigate('/dashboard');
+            toast({ title: "Password Updated", description: "Your password has been set successfully. Please log in with your new password." });
+            await logout(api);
+            navigate('/login?passwordUpdate=success', { replace: true });
         } catch (error) {
             console.error('Change password failed:', error);
             toast({ title: "Error", description: error.response?.data?.error || "Failed to change password. Please check your current password.", variant: "destructive" });
-        } finally {
             setLoading(false);
         }
     };
@@ -72,15 +72,18 @@ const ChangePassword = () => {
 
                 <Card className="border-border shadow-xl">
                     <CardHeader>
-                        <CardTitle>Change Password</CardTitle>
+                        <CardTitle>{isFirstLogin ? 'Set Your Password' : 'Change Password'}</CardTitle>
                         <CardDescription className="text-muted-foreground">
-                            Please enter your current demo password and choose a new secure one.
+                            {isFirstLogin
+                                ? 'Choose a new secure password for your account.'
+                                : 'Please enter your current password and choose a new secure one.'}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="grid grid-cols-1 gap-4">
-                                {/* Current Password */}
+                                {/* Current Password (only when not first-time forced change) */}
+                                {!isFirstLogin && (
                                 <div className="space-y-2">
                                     <Label htmlFor="currentPassword" className="text-foreground/90 font-semibold">Current Password</Label>
                                     <div className="relative">
@@ -102,6 +105,7 @@ const ChangePassword = () => {
                                         </button>
                                     </div>
                                 </div>
+                                )}
 
                                 {/* New Password */}
                                 <div className="space-y-2">

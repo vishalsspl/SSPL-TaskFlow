@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { Plus, Pencil, Trash2, Shield, Settings2, Users, MoreVertical } from 'lucide-react';
 import api from '@/lib/api';
+import { PROFILE_TABS, getDefaultProfileTabs } from '@/config/profileTabs';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,7 +37,11 @@ const RolesSettings = () => {
   
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [currentRole, setCurrentRole] = useState(null);
-  const [formData, setFormData] = useState({ name: '', description: '', permissions: { canAssignTasks: false } });
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    permissions: { canAssignTasks: false, tabs: getDefaultProfileTabs() }
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [roleToDelete, setRoleToDelete] = useState(null);
@@ -86,14 +91,23 @@ const RolesSettings = () => {
   const handleOpenDialog = (role = null) => {
     if (role) {
       setCurrentRole(role);
-      setFormData({ 
-        name: role.name, 
+      const existingPerms = role.permissions || {};
+      setFormData({
+        name: role.name,
         description: role.description || '',
-        permissions: role.permissions || { canAssignTasks: false }
+        permissions: {
+          ...existingPerms,
+          canAssignTasks: Boolean(existingPerms.canAssignTasks),
+          tabs: existingPerms.tabs ? { ...getDefaultProfileTabs(), ...existingPerms.tabs } : getDefaultProfileTabs(),
+        }
       });
     } else {
       setCurrentRole(null);
-      setFormData({ name: '', description: '', permissions: { canAssignTasks: false } });
+      setFormData({
+        name: '',
+        description: '',
+        permissions: { canAssignTasks: false, tabs: getDefaultProfileTabs() }
+      });
     }
     setIsDialogOpen(true);
   };
@@ -300,14 +314,14 @@ const RolesSettings = () => {
       </div>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
+        <DialogContent className="sm:max-w-[540px] max-h-[90vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-2 shrink-0">
             <DialogTitle>{currentRole ? 'Edit Profile' : 'Create New Profile'}</DialogTitle>
             <DialogDescription>
               {currentRole ? 'Update the details for this profile.' : 'Add a new profile to your organization.'}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-4">
+          <div className="grid gap-3.5 px-6 py-2 overflow-y-auto flex-1">
             <div className="space-y-2">
               <div className="flex justify-between items-center">
                 <Label htmlFor="name" className="text-foreground/90 font-semibold">Profile Name</Label>
@@ -337,7 +351,7 @@ const RolesSettings = () => {
                 maxLength={500}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 placeholder="Brief description of this profile"
-                className="min-h-[80px] rounded-xl resize-none"
+                className="min-h-[64px] rounded-xl resize-none"
               />
             </div>
             <div className="flex items-center justify-between mt-2 p-4 border rounded-xl bg-muted/50">
@@ -355,8 +369,60 @@ const RolesSettings = () => {
                 })}
               />
             </div>
+
+            <div className="space-y-2.5 mt-1 p-4 border rounded-xl bg-muted/50">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-semibold">Tab Access</Label>
+                  <p className="text-[12px] text-muted-foreground">
+                    Select which navigation tabs this profile can access.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs px-2"
+                  onClick={() => {
+                    const currentTabs = formData.permissions.tabs || {};
+                    const allSelected = PROFILE_TABS.every(t => currentTabs[t.key]);
+                    const nextTabs = {};
+                    PROFILE_TABS.forEach(t => { nextTabs[t.key] = !allSelected; });
+                    setFormData({
+                      ...formData,
+                      permissions: { ...formData.permissions, tabs: nextTabs }
+                    });
+                  }}
+                >
+                  {PROFILE_TABS.every(t => formData.permissions.tabs?.[t.key]) ? 'Deselect All' : 'Select All'}
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                {PROFILE_TABS.map(tab => {
+                  const checked = Boolean(formData.permissions.tabs?.[tab.key]);
+                  return (
+                    <label
+                      key={tab.key}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border bg-background/60 cursor-pointer hover:bg-background transition-colors"
+                    >
+                      <span className="text-xs font-medium text-foreground">{tab.label}</span>
+                      <Switch
+                        checked={checked}
+                        onCheckedChange={(val) => setFormData({
+                          ...formData,
+                          permissions: {
+                            ...formData.permissions,
+                            tabs: { ...(formData.permissions.tabs || {}), [tab.key]: val }
+                          }
+                        })}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="px-6 py-4 border-t shrink-0">
             <Button variant="outline" onClick={() => setIsDialogOpen(false)} disabled={isSaving}>Cancel</Button>
             <Button onClick={handleSaveRole} disabled={isSaving || !formData.name.trim()}>
               {isSaving ? 'Saving...' : 'Save Profile'}

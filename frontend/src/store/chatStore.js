@@ -3,6 +3,7 @@ import { io } from 'socket.io-client';
 import api from '@/lib/api';
 import { useNotificationStore } from './notificationStore';
 import { useAuthStore } from './authStore';
+import { hasNotificationAccess } from '@/lib/routeAccess';
 import { toast } from '@/hooks/use-toast';
 
 export const useChatStore = create((set, get) => ({
@@ -129,6 +130,11 @@ export const useChatStore = create((set, get) => ({
             const currentUserId = get().userId;
             console.log(`[Socket Debug] Current UserID: ${currentUserId}, Target UserID: ${notification.userId}, ActorID: ${notification.actorId}`);
             if (String(notification.userId) === String(currentUserId)) {
+                const currentUser = useAuthStore.getState().user;
+                if (!hasNotificationAccess(notification, currentUser)) {
+                    console.log('[Socket Debug] Skipping notification for restricted page/tab:', notification.type);
+                    return;
+                }
                 console.log('[Socket Debug] User matched! Adding notification to store.');
                 useNotificationStore.getState().addNotification(notification);
                 

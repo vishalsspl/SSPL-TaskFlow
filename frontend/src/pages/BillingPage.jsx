@@ -554,16 +554,20 @@ const BillingPage = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       
-      {/* ── EXPIRATION BANNER (FREE TRIAL EXPIRED) ── */}
-      {user?.organization?.isExpired && (
+      {/* ── EXPIRATION BANNER (TRIAL OR PAID PLAN EXPIRED) ── */}
+      {(user?.organization?.isExpired || (planData?.currentPeriodEnd && new Date(planData.currentPeriodEnd) < new Date())) && (
         <div className="bg-red-500/10 border border-red-500/50 rounded-xl p-4 flex items-start gap-4 shadow-lg shadow-red-500/5">
           <div className="p-2 bg-red-500/20 rounded-lg shrink-0">
             <AlertCircle className="w-5 h-5 text-red-500" />
           </div>
           <div>
-            <h3 className="text-red-500 font-bold text-lg mb-1 tracking-tight">Your 14-Day Free Trial Has Expired</h3>
+            <h3 className="text-red-500 font-bold text-lg mb-1 tracking-tight">
+              {currentPlan === 'FREE' || planData?.status === 'TRIAL'
+                ? 'Your Free Trial Has Expired'
+                : `Your ${currentPlan} Plan Has Expired`}
+            </h3>
             <p className="text-sm text-red-500/80 font-medium">
-              You currently do not have access to your workspace. Please select a plan below and upgrade to regain full access.
+              Workspace access for all organization users is restricted until you renew or upgrade your plan below.
             </p>
           </div>
         </div>
@@ -571,7 +575,9 @@ const BillingPage = () => {
 
       {/* ── EXPIRING SOON BANNER (ACTIVE PLAN) ── */}
       {currentPlan !== 'FREE' && planData?.currentPeriodEnd && (() => {
-        const daysRemaining = Math.max(0, Math.ceil((new Date(planData.currentPeriodEnd) - new Date()) / (1000 * 60 * 60 * 24)));
+        const msRemaining = new Date(planData.currentPeriodEnd) - new Date();
+        if (msRemaining <= 0) return null;
+        const daysRemaining = Math.max(0, Math.ceil(msRemaining / (1000 * 60 * 60 * 24)));
         if (daysRemaining > 7) return null;
         const isAutoRenew = planData.autoRenew !== false;
         return (

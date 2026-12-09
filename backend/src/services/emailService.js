@@ -660,11 +660,11 @@ export const sendMemberInvitationEmail = async (to, userName, password, role, ba
         refTitle: 'Welcome to TaskFlow',
         bodyLines: [
           `Hello ${userName},`,
-          `You have been added to the platform with the role of <strong>${role}</strong>. Use the credentials below to log in.`
+          `You have been added to the platform with the role of <strong>${role}</strong>. Use the temporary credentials below to log in. On your first login, you will be prompted to set a new password.`
         ],
         fields: [
           { label: 'Email', value: to },
-          { label: 'Password', value: password },
+          { label: 'Temporary Password', value: password },
           { label: 'Role', value: role }
         ],
         ctaUrl: `${getBaseUrl(baseUrl)}/login`,

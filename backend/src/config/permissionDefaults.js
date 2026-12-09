@@ -138,3 +138,66 @@ export const getDefaultPermissions = () => {
   });
   return defaults;
 };
+
+export const TAB_PERMISSION_KEYS = [
+  'dashboard.view',
+  'projects.view',
+  'kanban.view',
+  'tasks.view',
+  'documents.view',
+  'tickets.view',
+  'team.view',
+  'chat.view',
+  'performance.viewOwn',
+  'timesheets.view',
+  'integrations.view',
+];
+
+export const applyCustomRolePermissions = (resolvedPermissions, customRoles) => {
+  if (!Array.isArray(customRoles) || customRoles.length === 0) return resolvedPermissions;
+
+  let hasTabConfig = false;
+  const grantedTabs = {};
+
+  customRoles.forEach(cr => {
+    let p = cr.permissions;
+    if (typeof p === 'string') {
+      try { p = JSON.parse(p); } catch { p = {}; }
+    }
+    if (!p || typeof p !== 'object') return;
+
+    if (p.canAssignTasks || p.assignTasks) {
+      resolvedPermissions['tasks.assign'] = true;
+      resolvedPermissions['canAssignTasks'] = true;
+    }
+
+    if (p.tabs && typeof p.tabs === 'object') {
+      hasTabConfig = true;
+      TAB_PERMISSION_KEYS.forEach(tabKey => {
+        if (p.tabs[tabKey] === true) {
+          grantedTabs[tabKey] = true;
+        }
+      });
+    }
+
+    Object.keys(p).forEach(k => {
+      if (k !== 'tabs' && p[k] === true) {
+        resolvedPermissions[k] = true;
+      }
+    });
+  });
+
+  if (hasTabConfig) {
+    TAB_PERMISSION_KEYS.forEach(tabKey => {
+      resolvedPermissions[tabKey] = Boolean(grantedTabs[tabKey]);
+    });
+    if (!grantedTabs['performance.viewOwn']) {
+      resolvedPermissions['performance.viewAll'] = false;
+    }
+    if (!grantedTabs['timesheets.view']) {
+      resolvedPermissions['timesheets.viewAll'] = false;
+    }
+  }
+
+  return resolvedPermissions;
+};

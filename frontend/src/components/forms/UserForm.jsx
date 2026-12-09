@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/use-toast';
 import api from '@/lib/api';
+import { PROFILE_TABS, getDefaultProfileTabs } from '@/config/profileTabs';
 import {
   Dialog,
   DialogContent,
@@ -29,6 +30,7 @@ const UserForm = ({ formData, setFormData, editingUser, onSubmit, onCancel, onSe
   const [newProfileName, setNewProfileName] = useState('');
   const [newProfileDesc, setNewProfileDesc] = useState('');
   const [newProfileCanAssign, setNewProfileCanAssign] = useState(false);
+  const [newProfileTabs, setNewProfileTabs] = useState(getDefaultProfileTabs);
   const [creatingProfile, setCreatingProfile] = useState(false);
 
   useEffect(() => {
@@ -45,6 +47,7 @@ const UserForm = ({ formData, setFormData, editingUser, onSubmit, onCancel, onSe
     setNewProfileName(typeof initialName === 'string' ? initialName.trim() : '');
     setNewProfileDesc('');
     setNewProfileCanAssign(false);
+    setNewProfileTabs(getDefaultProfileTabs());
     setShowAddProfileDialog(true);
   };
 
@@ -88,7 +91,7 @@ const UserForm = ({ formData, setFormData, editingUser, onSubmit, onCancel, onSe
       const response = await api.post('/roles', {
         name: trimmedName,
         description: newProfileDesc.trim() || undefined,
-        permissions: { canAssignTasks: newProfileCanAssign },
+        permissions: { canAssignTasks: newProfileCanAssign, tabs: newProfileTabs },
       });
 
       const createdRole = response.data;
@@ -246,7 +249,7 @@ const UserForm = ({ formData, setFormData, editingUser, onSubmit, onCancel, onSe
         </div>
 
         {/* Email Notification Toggle - Only show when inviting new user */}
-        {!editingUser && currentUser?.activeFeatures?.emailsupport !== false && (
+        {!editingUser && (
           <div className="flex items-center justify-between p-4 bg-secondary/20 rounded-xl border border-border/50">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
@@ -277,15 +280,15 @@ const UserForm = ({ formData, setFormData, editingUser, onSubmit, onCancel, onSe
 
       {/* Quick Create Profile Dialog */}
       <Dialog open={showAddProfileDialog} onOpenChange={setShowAddProfileDialog}>
-        <DialogContent className="sm:max-w-[460px] z-[70] border border-border/40 shadow-2xl">
-          <DialogHeader>
+        <DialogContent className="sm:max-w-[520px] max-h-[90vh] flex flex-col p-0 overflow-hidden z-[70] border border-border/40 shadow-2xl">
+          <DialogHeader className="px-5 pt-5 pb-2 shrink-0">
             <DialogTitle className="text-base sm:text-lg font-bold">Create New Profile</DialogTitle>
             <DialogDescription className="text-xs sm:text-sm text-muted-foreground">
               Quickly create a profile / designation for team members without leaving this page.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-2" onClick={(e) => e.stopPropagation()}>
+          <div className="space-y-3 px-5 py-2 overflow-y-auto flex-1" onClick={(e) => e.stopPropagation()}>
             <div className="space-y-1.5">
               <Label htmlFor="quick-profile-name" className="text-xs font-semibold">
                 Profile Name <span className="text-red-500">*</span>
@@ -337,9 +340,43 @@ const UserForm = ({ formData, setFormData, editingUser, onSubmit, onCancel, onSe
                 onCheckedChange={setNewProfileCanAssign}
               />
             </div>
+
+            <div className="space-y-2 p-3 bg-secondary/30 rounded-xl border border-border/40">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold">Tab Access</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 text-[11px] px-2"
+                  onClick={() => {
+                    const allSelected = PROFILE_TABS.every(t => newProfileTabs[t.key]);
+                    const nextTabs = {};
+                    PROFILE_TABS.forEach(t => { nextTabs[t.key] = !allSelected; });
+                    setNewProfileTabs(nextTabs);
+                  }}
+                >
+                  {PROFILE_TABS.every(t => newProfileTabs[t.key]) ? 'Deselect All' : 'Select All'}
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 max-h-[150px] overflow-y-auto pr-1">
+                {PROFILE_TABS.map(tab => (
+                  <label
+                    key={tab.key}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border bg-background/60 cursor-pointer"
+                  >
+                    <span className="text-[11px] font-medium">{tab.label}</span>
+                    <Switch
+                      checked={Boolean(newProfileTabs[tab.key])}
+                      onCheckedChange={(val) => setNewProfileTabs(prev => ({ ...prev, [tab.key]: val }))}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t">
+          <DialogFooter className="gap-2 sm:gap-0 px-5 py-3 border-t shrink-0">
             <Button
               type="button"
               variant="outline"

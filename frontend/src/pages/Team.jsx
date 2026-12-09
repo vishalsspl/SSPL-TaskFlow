@@ -302,6 +302,7 @@ const Team = () => {
     }
 
     try {
+      let inviteEmailFailed = false;
       if (editingUser) {
         // Update user
         const updateData = { ...formData };
@@ -315,7 +316,7 @@ const Team = () => {
         await api.put(`/users/${editingUser.id}`, updateData);
       } else {
         // Create new user via invite
-        await api.post('/auth/invite', {
+        const inviteRes = await api.post('/auth/invite', {
           name: formData.name,
           email: formData.email,
           role: formData.role,
@@ -323,6 +324,7 @@ const Team = () => {
           password: formData.password,
           sendEmail: formData.sendEmail,
         });
+        inviteEmailFailed = formData.sendEmail && inviteRes.data?.emailSent === false;
       }
 
       setShowDialog(false);
@@ -337,8 +339,13 @@ const Team = () => {
       fetchUsers();
       fetchAllMembers();
       toast({
-        title: "User Saved",
-        description: editingUser ? "Member details updated successfully." : "New member invited successfully.",
+        title: inviteEmailFailed ? "User Saved (Email Not Sent)" : "User Saved",
+        description: editingUser
+          ? "Member details updated successfully."
+          : inviteEmailFailed
+            ? "Member created, but the set-password email failed to send. Please check SMTP configuration on the server."
+            : "New member invited and set-password link sent via email.",
+        ...(inviteEmailFailed ? { variant: "destructive" } : {}),
       });
     } catch (error) {
       console.error('Failed to save user:', error);

@@ -5,8 +5,35 @@ import crypto from 'crypto';
 import { sendMemberInvitationEmail, sendPasswordResetEmail, sendOrgSignupEmail, sendNewOrgSignupNotificationToSuperAdmin, sendCredentialsUpdatedEmail, sendVerificationOTPEmail } from '../services/emailService.js';
 import { provisionTenantDatabase } from '../services/tenantProvisioner.js';
 import tenantDbManager from '../lib/tenantDbManager.js';
-import { getDefaultPermissions } from '../config/permissionDefaults.js';
+import { getDefaultPermissions, applyCustomRolePermissions } from '../config/permissionDefaults.js';
 import { createNotification, shouldSendEmail } from '../utils/notifications.js';
+
+export const computeIsOrgExpired = (org) => {
+  if (!org) return false;
+  if (org.isExpired === true) return true;
+  if (org.status === 'EXPIRED' || org.status === 'SUSPENDED') return true;
+
+  const now = new Date();
+  if ((org.plan === 'FREE' || org.status === 'TRIAL') && org.trialEndsAt) {
+    if (new Date(org.trialEndsAt) < now) return true;
+  }
+  if (org.currentPeriodEnd) {
+    if (new Date(org.currentPeriodEnd) < now) return true;
+  }
+  return false;
+};
+
+const getRequestOrigin = (req) => {
+  if (req.headers.origin) return req.headers.origin;
+  if (req.headers.referer) {
+    try {
+      return new URL(req.headers.referer).origin;
+    } catch {
+      // Ignore malformed referer
+    }
+  }
+  return process.env.CLIENT_URL || 'http://localhost:5173';
+};
 // ── check-email (public) ──────────────────────────────────────────────────
 export const checkEmail = async (req, res) => {
   const { email } = req.body;
@@ -138,7 +165,8 @@ export const login = async (req, res) => {
   if (userWithoutSensitive.organization) {
     userWithoutSensitive.organization = {
       ...userWithoutSensitive.organization,
-      activeFeatures
+      activeFeatures,
+      isExpired: computeIsOrgExpired(user.organization)
     };
     userWithoutSensitive.activeFeatures = activeFeatures;
     userWithoutSensitive.permissionsTimestamp = Date.now();
@@ -171,23 +199,7 @@ export const login = async (req, res) => {
       });
       if (tenantUser?.customRoles) {
         userWithoutSensitive.customRoles = tenantUser.customRoles;
-        // Merge permissions granted by custom profiles
-        tenantUser.customRoles.forEach(cr => {
-          let p = cr.permissions;
-          if (typeof p === 'string') {
-            try { p = JSON.parse(p); } catch (e) { p = {}; }
-          }
-          if (p && typeof p === 'object') {
-            if (p.canAssignTasks || p.assignTasks) {
-              resolvedPermissions['tasks.assign'] = true;
-              resolvedPermissions['canAssignTasks'] = true;
-            }
-            Object.keys(p).forEach(k => {
-              if (p[k] === true) resolvedPermissions[k] = true;
-            });
-          }
-        });
-        userWithoutSensitive.permissions = resolvedPermissions;
+        userWithoutSensitive.permissions = applyCustomRolePermissions(resolvedPermissions, tenantUser.customRoles);
       }
     } catch (err) {
       console.error('[Login] Failed to fetch customRoles from tenant DB:', err.message);
@@ -736,15 +748,16 @@ export const invite = async (req, res) => {
     console.error('[Invite] Failed to log activity:', logErr.message);
   }
 
-  const hasEmailSupport = req.user.activeFeatures?.emailsupport !== false;
+  let emailSent = false;
 
-  if (hasEmailSupport && sendEmail) {
-    const origin = req.headers.origin || req.headers.referer?.split('/').slice(0, 3).join('/') || process.env.CLIENT_URL;
-    sendMemberInvitationEmail(email, name, finalPassword, role, origin).catch(err => console.error(err));
+  if (sendEmail) {
+    const origin = getRequestOrigin(req);
+    const emailResult = await sendMemberInvitationEmail(email, name, finalPassword, role, origin);
+    emailSent = Boolean(emailResult);
   }
 
   const { passwordHash: _, ...userWithoutPassword } = mainUser;
-  res.status(201).json({ user: userWithoutPassword, message: 'User invited.' });
+  res.status(201).json({ user: userWithoutPassword, message: 'User invited.', emailSent });
 };
 
 // ── bulkInvite ────────────────────────────────────────────────────────────
@@ -870,8 +883,8 @@ export const bulkInvite = async (req, res) => {
       }
 
       // 3. Send invitation email
-      if (hasEmailSupport && sendEmail) {
-        const origin = req.headers.origin || req.headers.referer?.split('/').slice(0, 3).join('/') || process.env.CLIENT_URL;
+      if (sendEmail) {
+        const origin = getRequestOrigin(req);
         sendMemberInvitationEmail(email.toLowerCase().trim(), name.trim(), finalPassword, normalizedRole, origin)
           .catch(err => console.error(`[BulkInvite] Email failed for ${email}:`, err.message));
       }
@@ -913,23 +926,30 @@ export const changePassword = async (req, res) => {
   const { currentPassword, newPassword } = req.body;
   const userId = req.user.id;
 
-  if (!currentPassword || !newPassword) return res.status(400).json({ error: 'Current and new password required' });
-  if (currentPassword === newPassword) return res.status(400).json({ error: 'New password cannot be the same as the current password' });
+  if (!newPassword) return res.status(400).json({ error: 'New password is required' });
   if (newPassword.length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters' });
 
   // Verify against MAIN DB
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return res.status(404).json({ error: 'User not found' });
 
-  const validPassword = await bcrypt.compare(currentPassword, user.passwordHash);
-  if (!validPassword) return res.status(400).json({ error: 'Incorrect current password' });
+  if (!user.mustChangePassword) {
+    if (!currentPassword) return res.status(400).json({ error: 'Current and new password required' });
+    if (currentPassword === newPassword) return res.status(400).json({ error: 'New password cannot be the same as the current password' });
+
+    const validPassword = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!validPassword) return res.status(400).json({ error: 'Incorrect current password' });
+  } else {
+    const isSameAsTemp = await bcrypt.compare(newPassword, user.passwordHash);
+    if (isSameAsTemp) return res.status(400).json({ error: 'New password cannot be the same as your temporary password' });
+  }
 
   const newPasswordHash = await bcrypt.hash(newPassword, 10);
 
   // Update in MAIN DB
   await prisma.user.update({
     where: { id: userId },
-    data: { passwordHash: newPasswordHash, mustChangePassword: false }
+    data: { passwordHash: newPasswordHash, mustChangePassword: false, resetToken: null, resetTokenExpiry: null }
   });
 
   // Also update in TENANT DB for consistency
@@ -1022,12 +1042,8 @@ export const me = async (req, res) => {
       activeFeatures,
     };
     
-    // Check if the 14-day free trial is expired
-    if (orgData.plan === 'FREE' && orgData.trialEndsAt) {
-      if (new Date(orgData.trialEndsAt) < new Date()) {
-        orgData.isExpired = true;
-      }
-    }
+    // Check if the organization's trial or paid subscription has expired
+    orgData.isExpired = computeIsOrgExpired(orgData);
 
     userWithoutSensitive.organization = orgData;
   }
@@ -1045,23 +1061,7 @@ export const me = async (req, res) => {
         });
         if (tenantUser?.customRoles) {
           userWithoutSensitive.customRoles = tenantUser.customRoles;
-          // Merge permissions granted by custom profiles
-          tenantUser.customRoles.forEach(cr => {
-            let p = cr.permissions;
-            if (typeof p === 'string') {
-              try { p = JSON.parse(p); } catch (e) { p = {}; }
-            }
-            if (p && typeof p === 'object') {
-              if (p.canAssignTasks || p.assignTasks) {
-                resolvedPermissions['tasks.assign'] = true;
-                resolvedPermissions['canAssignTasks'] = true;
-              }
-              Object.keys(p).forEach(k => {
-                if (p[k] === true) resolvedPermissions[k] = true;
-              });
-            }
-          });
-          userWithoutSensitive.permissions = resolvedPermissions;
+          userWithoutSensitive.permissions = applyCustomRolePermissions(resolvedPermissions, tenantUser.customRoles);
         }
       }
     } catch (err) {
@@ -1094,7 +1094,7 @@ export const forgotPassword = async (req, res) => {
     data: { resetToken: resetTokenValue, resetTokenExpiry }
   });
 
-  const origin = req.headers.origin || req.headers.referer?.split('/').slice(0, 3).join('/') || process.env.CLIENT_URL;
+  const origin = getRequestOrigin(req);
   const resetLink = `${origin}/reset-password/${resetTokenValue}`;
   await sendPasswordResetEmail(user.email, user.name, resetLink);
 

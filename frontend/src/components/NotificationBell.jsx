@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bell, Check, Trash2, Info, FolderKanban, ListTodo, Activity, MessageSquare, CheckCircle2, XCircle, Clock, Building2, CreditCard } from 'lucide-react';
 import { cn, formatRelativeTime } from '@/lib/utils';
+import { getNotificationLink, hasRouteAccess, getDashboardFallbackRoute } from '@/lib/routeAccess';
 import { Skeleton } from '@/components/ui/skeleton';
 import VibrantLoader from '@/components/ui/VibrantLoader';
 
@@ -45,7 +46,7 @@ const NotificationBell = () => {
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    if (user) {
+    if (user && !user?.organization?.isExpired) {
       fetchNotifications();
     }
   }, [user, fetchNotifications]);
@@ -58,76 +59,14 @@ const NotificationBell = () => {
     notifications.filter(n => n.isRead), 
   [notifications]);
 
-  // Derive a navigation link from the notification type or stored link
-  const getNotificationLink = (notification) => {
-    if (notification.link) {
-      if (notification.link.startsWith('/tasks/')) {
-        const taskId = notification.link.split('/')[2];
-        if (taskId) {
-          return `/task-board?highlight=${taskId}&action=view`;
-        }
-      }
-      if (notification.link === '/timesheets' && notification.type === 'TIMESHEET_SUBMITTED') {
-        return '/timesheets?tab=team-logs';
-      }
-      if (notification.link === '/timesheets' && notification.type === 'LEAVE_SUBMITTED') {
-        return '/timesheets?tab=leave-logs';
-      }
-      return notification.link;
-    }
-    switch (notification.type) {
-      case 'TIMESHEET_SUBMITTED':
-        return '/timesheets?tab=team-logs';
-      case 'LEAVE_SUBMITTED':
-        return '/timesheets?tab=leave-logs';
-      case 'WORKLOG_SUBMITTED':
-      case 'TIMESHEET_APPROVED':
-      case 'TIMESHEET_REJECTED':
-      case 'LEAVE_APPROVED':
-      case 'LEAVE_REJECTED':
-        return '/timesheets';
-      case 'TASK_ASSIGNED':
-      case 'TASK_STATUS_UPDATED':
-      case 'TASK_APPROVED':
-      case 'TASK_REJECTED':
-      case 'TASK_OVERDUE':
-      case 'TASK_DUE_24H':
-      case 'TASK_DUE_48H':
-        return '/task-board';
-      case 'TASK_APPROVAL_REQUEST':
-        return '/task-board';
-      case 'PROJECT_ASSIGNED':
-      case 'PROJECT_DUE_7D':
-      case 'PROJECT_DUE_48H':
-      case 'PROJECT_DUE_24H':
-      case 'PROJECT_OVERDUE':
-        return '/projects';
-      case 'CHAT_MESSAGE':
-        return '/chat';
-      case 'NEW_ORG_SIGNUP':
-        return '/superadmin/orgs';
-      case 'PLAN_RENEWED':
-      case 'PAYMENT_FAILED':
-        return '/billing';
-      case 'ORG_PLAN_RENEWED':
-      case 'ORG_PAYMENT_FAILED':
-        return '/superadmin/billing';
-      case 'TICKET_CREATED':
-      case 'TICKET_STATUS_UPDATED':
-      case 'TICKET_COMMENT':
-        return notification.link || '/tickets';
-      default:
-        return null;
-    }
-  };
-
   const handleNotificationClick = (notification) => {
     if (!notification.isRead) {
       markAsRead(notification.id);
     }
     const link = getNotificationLink(notification);
     if (link) {
-      navigate(link);
+      const target = hasRouteAccess(link, user) ? link : getDashboardFallbackRoute(user);
+      navigate(target);
       setIsOpen(false);
     }
   };

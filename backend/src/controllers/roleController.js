@@ -115,6 +115,12 @@ export const updateRole = async (req, res) => {
       console.error('[UpdateRole] Activity log failed:', logErr.message);
     }
 
+    if (req.io && req.user?.organizationId) {
+      req.io.to(`org-${req.user.organizationId}`).emit('org-permissions-updated', {
+        organizationId: req.user.organizationId,
+      });
+    }
+
     res.json(updatedRole);
   } catch (error) {
     console.error('Error updating role:', error);

@@ -70,6 +70,7 @@ export const createOrder = async (req, res) => {
     const planOrder = { FREE: 0, STARTER: 1, PRO: 2, ENTERPRISE: 3 };
     const isUpgrading = planOrder[plan] > planOrder[org.plan];
     const isDowngrading = planOrder[plan] < planOrder[org.plan];
+    const isRenewing = plan === org.plan;
 
     if (isDowngrading) {
       // Downgrading is only allowed when current plan has ended or is ending soon (within 7 days)
@@ -155,8 +156,8 @@ export const createOrder = async (req, res) => {
         },
       ],
       mode: 'subscription',
-      success_url: `${frontendUrl}/dashboard?success=true&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${frontendUrl}/dashboard?canceled=true`,
+      success_url: `${frontendUrl}/billing?success=true&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${frontendUrl}/billing?canceled=true`,
       client_reference_id: invoice.id,
       metadata: {
         organizationId: org.id,

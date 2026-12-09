@@ -17,6 +17,10 @@ const RoleBasedRedirect = () => {
     return <Navigate to="/superadmin" replace />;
   }
 
+  if (user.organization?.isExpired) {
+    return <Navigate to={user.role === 'ADMIN' ? '/billing' : '/dashboard'} replace />;
+  }
+
   // ── Redirect to the first available page based on permissions ──────────
   const p = user.permissions || {};
   if (user.role === 'ADMIN' || p['dashboard.view'] !== false) return <Navigate to="/dashboard" replace />;
